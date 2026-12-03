@@ -1,0 +1,313 @@
+service: festival-check-in
+frameworkVersion: "3.40.0"
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: ${env:AWS_REGION}
+  stage: ${env:FCI_EQUIPO}
+  iam:
+    role: ${env:LAMBDA_ROLE_ARN}
+  environment:
+    FCI_TABLA_EVENTOS:
+      Ref: FestivalCheckInEventos
+    FCI_TABLA_INSCRIPCIONES:
+      Ref: FestivalCheckInInscripciones
+    FCI_TABLA_USUARIOS:
+      Ref: FestivalCheckInUsuarios
+  httpApi:
+    payload: '2.0'
+    cors:
+      allowedOrigins:
+        - https://albertohdezakkari.github.io
+      allowedHeaders:
+        - Content-Type
+      allowedMethods:
+        - GET
+        - POST
+
+package:
+  patterns:
+    - "!bases/**"
+    - "!mi-practica/**"
+    - "!scripts/**"
+    - "!README.md"
+    - "!.env*"
+
+functions:
+  crearExcursion:
+    handler: src/excursiones/crear-excursion/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /excursiones
+  listarExcursiones:
+    handler: src/excursiones/listar-excursiones/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /excursiones
+  crearIncidencia:
+    handler: src/incidencias/crear-incidencia/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /incidencias
+      - httpApi:
+          method: POST
+          path: /excursiones/{excursionId}/incidencias
+  listarIncidenciasExcursion:
+    handler: src/incidencias/listar-incidencias-excursion/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /excursiones/{excursionId}/incidencias
+  obtenerIncidencia:
+    handler: src/incidencias/obtener-incidencia/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /excursiones/{excursionId}/incidencias/{incidenciaId}
+  actualizarPrioridadIncidencia:
+    handler: src/incidencias/actualizar-prioridad/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /excursiones/{excursionId}/incidencias/{incidenciaId}
+  crearMedidaCorrectiva:
+    handler: src/medidas-correctivas/crear-medida-correctiva/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /medidas-correctivas
+      - httpApi:
+          method: POST
+          path: /excursiones/medidas-correctivas
+  listarMedidasCorrectivas:
+    handler: src/medidas-correctivas/listar-medidas-correctivas/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /medidas-correctivas
+  crearIncidenciaMedida:
+    handler: src/incidencia-medida/crear-incidencia-medida/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /incidencias/{incidenciaId}/medidas
+  listarIncidenciaMedidas:
+    handler: src/incidencia-medida/listar-incidencia-medidas/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /incidencias/{incidenciaId}/medidas
+  crearObra:
+    handler: src/eventos/crear-obra/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /obras
+  salud:
+    handler: src/salud/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /salud
+  crearEvento:
+    name: ${self:service}-${self:provider.stage}-crearEvento
+    handler: src/eventos/crear-evento/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /events
+  buscarEvento:
+    name: ${self:service}-${self:provider.stage}-buscarEvento
+    handler: src/eventos/buscar-evento/handler.buscarEventoHandler
+    events:
+      - httpApi:
+          method: GET
+          path: /events/{eventId}
+  listarEventos:
+    name: ${self:service}-${self:provider.stage}-listarEventos
+    handler: src/eventos/listar-eventos/handler.listarEventosHandler
+    events:
+      - httpApi:
+          method: GET
+          path: /events
+  crearUsuario:
+    name: ${self:service}-${self:provider.stage}-crearUsuario
+    handler: src/usuarios/crear-usuario/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /users
+  consultarInscripcion:
+    handler: src/inscripciones/consultar-inscripcion/handler.handler
+    events:
+      - httpApi:
+          method: GET
+          path: /events/{eventId}/registrations/{userId}
+  inscribirUsuario:
+    handler: src/inscripciones/inscribir-usuario/handler.handler
+    events:
+      - httpApi:
+          method: POST
+          path: /events/{eventId}/registrations
+      - httpApi:
+          method: POST
+          path: /events/{eventId}/registrations/{userId}
+
+resources:
+  Resources:
+    TablaExcursiones:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: EXCURSIONES_examen-ch07-20261203
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: EXCURSION_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: EXCURSION_ID
+            KeyType: HASH
+    TablaObras:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: OBRAS
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: OBRA_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: OBRA_ID
+            KeyType: HASH
+    TablaIncidencias:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: INCIDENCIAS
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: INCIDENCIA_ID
+            AttributeType: N
+          - AttributeName: OBRA_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: INCIDENCIA_ID
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: PorObra
+            KeySchema:
+              - AttributeName: OBRA_ID
+                KeyType: HASH
+              - AttributeName: INCIDENCIA_ID
+                KeyType: RANGE
+            Projection:
+              ProjectionType: INCLUDE
+              NonKeyAttributes:
+                - DESCRIPCION
+                - PRIORIDAD
+    TablaIncidenciasExcursion:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: INCIDENCIAS_examen-ch07-20261203
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: INCIDENCIA_ID
+            AttributeType: N
+          - AttributeName: EXCURSION_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: INCIDENCIA_ID
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: PorExcursion
+            KeySchema:
+              - AttributeName: EXCURSION_ID
+                KeyType: HASH
+              - AttributeName: INCIDENCIA_ID
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+    TablaMedidasCorrectivas:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: MEDIDAS_CORRECTIVAS_examen-ch07-20261203
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: MEDIDA_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: MEDIDA_ID
+            KeyType: HASH
+    TablaIncidenciaMedida:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: INCIDENCIA_MEDIDA_examen-ch07-20261203
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: INCIDENCIA_ID
+            AttributeType: N
+          - AttributeName: MEDIDA_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: INCIDENCIA_ID
+            KeyType: HASH
+          - AttributeName: MEDIDA_ID
+            KeyType: RANGE
+
+    FestivalCheckInEventos:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: FCI_EVENTOS_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: EVENT_ID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: EVENT_ID
+            KeyType: HASH
+    FestivalCheckInInscripciones:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: FCI_INSCRIPCIONES_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: EVENT_ID
+            AttributeType: N
+          - AttributeName: USER_ID
+            AttributeType: S
+        KeySchema:
+          - AttributeName: EVENT_ID
+            KeyType: HASH
+          - AttributeName: USER_ID
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: PorUsuario
+            KeySchema:
+              - AttributeName: USER_ID
+                KeyType: HASH
+              - AttributeName: EVENT_ID
+                KeyType: RANGE
+            Projection:
+              ProjectionType: KEYS_ONLY
+    FestivalCheckInUsuarios:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: FCI_USUARIOS_${self:provider.stage}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: USER_ID
+            AttributeType: S
+        KeySchema:
+          - AttributeName: USER_ID
+            KeyType: HASH
+  Outputs:
+    NombreTablaEventosFCI:
+      Value:
+        Ref: FestivalCheckInEventos
+    NombreTablaInscripcionesFCI:
+      Value:
+        Ref: FestivalCheckInInscripciones
+    NombreTablaUsuariosFCI:
+      Value:
+        Ref: FestivalCheckInUsuarios
